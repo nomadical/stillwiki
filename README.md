@@ -83,3 +83,7 @@ API adds server-side audit logging.
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+---
+
+Made by [Alex Zeynalov](https://nomadic.al/). More about this project: [nomadic.al/projects/stillwiki](https://nomadic.al/projects/stillwiki/).
