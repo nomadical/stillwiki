@@ -4,10 +4,11 @@
 --   Supabase SQL editor, or: supabase db execute < supabase/seed.sql
 -- ============================================================================
 
-insert into public.articles (slug, title, folder, tags, published, content) values
+-- `status` drives `published` (enforce_publish_gate), so set the status, not the flag.
+insert into public.articles (slug, title, folder, tags, status, content) values
 
 -- ---------------------------------------------------------------------------
-('welcome', 'Welcome To Stillwiki', '', '{getting-started}', true, $md$
+('welcome', 'Welcome To Stillwiki', '', '{getting-started}', 'published', $md$
 # Welcome to stillwiki 👋
 
 This is a tiny, self-hostable **markdown knowledge base**. Anyone can read
@@ -31,7 +32,7 @@ preview.
 $md$),
 
 -- ---------------------------------------------------------------------------
-('markdown-cheatsheet', 'Markdown Cheat Sheet', 'guides', '{markdown,reference}', true, $md$
+('markdown-cheatsheet', 'Markdown Cheat Sheet', 'guides', '{markdown,reference}', 'published', $md$
 # Markdown Cheat Sheet
 
 GitHub-Flavored Markdown (GFM) is fully supported.
@@ -80,7 +81,7 @@ That's the lot. See [[using-wikilinks]] for internal links.
 $md$),
 
 -- ---------------------------------------------------------------------------
-('using-wikilinks', 'Linking Pages With Wikilinks', 'guides', '{wikilinks,reference}', true, $md$
+('using-wikilinks', 'Linking Pages With Wikilinks', 'guides', '{wikilinks,reference}', 'published', $md$
 # Linking Pages With Wikilinks
 
 Connect articles the way you would in Obsidian — with double brackets.
@@ -105,7 +106,7 @@ Next: [[writing-workflow]].
 $md$),
 
 -- ---------------------------------------------------------------------------
-('writing-workflow', 'The Writing Workflow', 'guides', '{getting-started}', true, $md$
+('writing-workflow', 'The Writing Workflow', 'guides', '{getting-started}', 'published', $md$
 # The Writing Workflow
 
 1. **Sign in** at `/login` with a magic link.
@@ -122,7 +123,7 @@ $md$),
 
 -- ---------------------------------------------------------------------------
 -- A DRAFT: invisible to the public, visible in the editor sidebar.
-('internal-roadmap', 'Internal Roadmap', 'internal', '{planning}', false, $md$
+('internal-roadmap', 'Internal Roadmap', 'internal', '{planning}', 'draft', $md$
 # Internal Roadmap (draft)
 
 This page is **unpublished**, so the public KB never shows it — only signed-in
@@ -133,4 +134,5 @@ editors see it.
 - [ ] Image uploads
 $md$)
 
-on conflict (slug) do nothing;
+-- Slug uniqueness is a partial index over live rows, so the conflict target must match it.
+on conflict (slug) where deleted_at is null do nothing;

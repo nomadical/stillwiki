@@ -96,7 +96,8 @@ r.post("/ask", async (req, res) => {
       /\bno[_\s]?answer\b/i.test(raw) ||
       /^(i (?:don'?t|do not) know|i (?:couldn'?t|could not|can'?t|cannot)\b|i'?m (?:not sure|unable)|sorry[,.! ])/i.test(raw);
     const answer = noAnswer ? null : raw.replace(/\s*\[(?:n|\d+)\]/gi, "");
-    res.json({ answer, sources, grounded: true });
+    // `grounded` describes the answer, so it is false when the model declined.
+    res.json({ answer, sources, grounded: answer !== null });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
   }

@@ -53,7 +53,7 @@ Off by default. To enable, set runtime secrets pointing at any
 OpenAI-compatible endpoint and turn it on in Admin → Settings:
 
 ```bash
-fly secrets set EMBEDDINGS_URL=... EMBEDDINGS_MODEL=... CHAT_URL=... CHAT_MODEL=... OPENAI_API_KEY=...
+fly secrets set EMBEDDINGS_URL=... EMBEDDINGS_MODEL=... LLM_URL=... LLM_MODEL=... INFERENCE_API_KEY=...
 ```
 
 ## Other hosts
