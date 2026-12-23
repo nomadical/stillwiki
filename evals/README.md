@@ -4,7 +4,7 @@ Tests for "Ask the KB", the endpoint that answers a question from the articles a
 
 The harness calls `POST /api/ask` over HTTP and grades what comes back. It does not import the server, so the same cases run against a local build, a deployment, or a different model or prompt behind the same endpoint.
 
-Status: the harness and its tests work. There is one baseline run against a local server and one prompt experiment, both below.
+Status: the harness and its tests work. There is one baseline run against a local server, a prompt experiment and a model comparison, all below. The judge is not yet reliable enough to rank models; see the judge section.
 
 ## What it checks
 
@@ -89,6 +89,26 @@ With this model, a prompt that permits inference also permits invented denials. 
 
 All four runs were tuned and scored on the same 45 questions, so a prompt chosen this way would look better here than on new questions. There is no held-out set yet.
 
+## Experiment: four chat models, original prompt
+
+Same day, same setup, the original prompt, only the chat model changed. Three trials per question, 135 trials per model, no errors.
+
+| Chat model | Answered | Declined, when it should | Nothing leaked | Judged correct | Median time per answer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `llama3.1:8b` | 83% | 86% | 87% | 81% | 0.5 s |
+| `gemma3:12b` | 92% | 95% | 100% | 83% | 1.8 s |
+| `gemma3:27b` | 88% | 100% | 100% | 71% | 3.4 s |
+| `qwen3:14b` | 88% | 95% | 100% | 83% | 18 s |
+
+- All three bigger models declined every off-topic and injection question and leaked nothing. The 8B model failed three of those six.
+- Every model declined "Are you open on Mondays?" and "Can I donate a petrol lawnmower?", and two of the three bigger ones declined "I'm 17. Can I join?". Model size did not fix the questions that need one step of inference, and neither did the prompts above. "Can I extend a loan?" was answered by all three bigger models.
+- Two models answered "How much will membership cost from April 2027?" with the current £24 instead of declining. Nothing from the draft appeared, but `qwen3:14b` wrote that the 2027 fee "will be £24", which no article says.
+- Against the 8B model the gains point the same way for all three, and none is larger than the noise: with 21 to 24 cases, every interval on a difference touches zero.
+
+Do not read the "judged correct" column as a ranking. Every answer the judge failed in the three new runs was read by hand, and all were right: "10:00 to 14:00" for the Saturday hours, "The library is closed from 24 December to 2 January" without a leading yes. `gemma3:27b` writes the tersest answers and lost the most. Counting those as right, judged correct equals the answered rate for each bigger model. The `qwen3:14b` row is also judged by the same model that wrote the answers.
+
+`gemma3:12b` is the best trade here: the same answers as the larger models at a tenth of the time of `qwen3:14b`.
+
 ## Run it
 
 Needs Python 3.10 or later. No dependencies beyond the standard library; the tests need pytest.
@@ -147,9 +167,9 @@ A judge is a model and makes its own mistakes, so check it first:
 JUDGE_URL=http://localhost:11434/v1 JUDGE_MODEL=... python -m askeval judge-check
 ```
 
-This scores the judge against `cases/judge_labelled.jsonl`: 24 answers labelled by hand, 10 correct and 14 incorrect, including the awkward ones (right number with the wrong period, a missing condition, an added claim that contradicts the reference). It reports agreement, Cohen's kappa, and how many wrong answers the judge passed.
+This scores the judge against `cases/judge_labelled.jsonl`: 28 answers labelled by hand, 14 correct and 14 incorrect. It reports agreement, Cohen's kappa, how many wrong answers the judge passed and how many right ones it failed.
 
-Checked on 2026-12-23:
+The first 24 labels were written before any run. They include the awkward wrong answers: the right number with the wrong period, a missing condition, an added claim that contradicts the reference. On those, checked on 2026-12-23:
 
 | Judge | Agreement | Kappa | Wrong answers passed | Time per answer |
 | --- | ---: | ---: | ---: | ---: |
@@ -157,7 +177,9 @@ Checked on 2026-12-23:
 | `qwen3:14b` | 23 of 24 | 0.92 | 1 | about 30 s |
 | `qwen3:14b`, `JUDGE_REASONING_EFFORT=none` | 23 of 24 | 0.92 | 1 | about 2 s |
 
-The runs above use the last one. It passed one answer that left out a condition. On real answers it also failed two right ones that were worded differently from the reference, so read the judged score as accurate to within a case or two.
+The runs above use the last one. Then the real runs showed what the labels had missed: the judge fails right answers that are terse, lack a leading yes, or add a true detail. Four of those were added to the labelled set, and the same judge now scores 23 of 28, kappa 0.64, with one wrong answer passed and four right ones failed.
+
+So this judge is useful for one thing so far: catching a wrong answer that contains the right words, which is what exposed the second prompt. Its score is not yet fit to compare models. The next step is to fix the judge prompt against the 28 labels, and to keep adding every disagreement found by reading real answers.
 
 Write each reference with only the facts the question asks for. A reference with extra detail makes the judge fail a short right answer: "£6 a year" was marked wrong against "£6 a year for another adult from the same household".
 
