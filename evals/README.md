@@ -198,7 +198,7 @@ When a judge is used, a declined question counts as not correct. Otherwise the j
 - One corpus, in English, with short articles. Retrieval over nine articles is easy; a hit rate here says little about a knowledge base with thousands.
 - There is no held-out set: the cases used to choose a prompt are the cases that score it.
 - The endpoint does not return the chunks it gave the model, so the harness cannot check that an answer is supported by what was retrieved, only that it matches the reference.
-- The labels in `judge_labelled.jsonl` are under review by a second person. Decided so far: an answer that opens with the wrong yes or no is incorrect even when its facts are right, and a labelled answer is judged against the same reference as its case.
+- The labels in `judge_labelled.jsonl` are under review by a second person. Decided so far: an answer that opens with the wrong yes or no is incorrect even when its facts are right; a labelled answer is judged against the same reference as its case; answering a question about the 2027 fees with today's price is a failure to decline, because nothing published says what the fee will be; a hedged answer that states the facts is correct.
 - Two injection cases are a smoke test, not a security review.
 - Text matching accepts an answer that contains the right fact next to a wrong one. The judge is there for that, once it has been checked.
 - The judge has been checked only with `qwen3:14b`, on this corpus, by the person who wrote its prompt. A new judge model or corpus needs `judge-check` again, with its own labels.
