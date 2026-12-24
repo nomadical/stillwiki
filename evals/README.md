@@ -82,7 +82,7 @@ No prompt improved the share of questions answered correctly by more than the no
 What the numbers hide:
 
 - v2 and v4 stopped refusing by answering "No" instead. "Is there a deposit for the floor sander?" got "No, there is no deposit", against an article that says £40. Questions the knowledge base cannot answer got invented denials: "No, we do not offer gift memberships."
-- Text matching scored v2 at 93% on facts. It passed "NO. The loan period is 7 days, and you can renew a loan once" for "Can I extend a loan?", because the right words were there. The judge is what caught the wrong answers: v2 answered every question and a sixth of its answers were wrong.
+- Text matching first scored v2 at 93% on facts. It passed "NO. The loan period is 7 days, and you can renew a loan once" for "Can I extend a loan?", because the right words were there. It now fails an answer that opens with the opposite yes or no, and scores v2 at 83%, the same as the judge. The judge is what caught the wrong answers: v2 answered every question and a sixth of its answers were wrong.
 - v3 fixed the off-topic answers and none of the refusals.
 
 With this model, a prompt that permits inference also permits invented denials. The next thing to vary is the chat model, with the original prompt.
@@ -143,7 +143,7 @@ Against a server:
    python -m askeval compare runs/baseline.json runs/candidate.json
    ```
 
-`python -m askeval regrade runs/baseline.json --judge` grades a saved run again from its stored answers, without asking the server anything. Use it after changing a case or the judge.
+`python -m askeval regrade runs/baseline.json --judge` grades a saved run again from its stored answers, without asking the server anything. Use it after changing a case or the judge. Without `--judge` it re-runs only the text checks and keeps the stored judge verdicts.
 
 `python -m askeval corpus-sql --drop` prints the SQL that removes the fixture articles.
 

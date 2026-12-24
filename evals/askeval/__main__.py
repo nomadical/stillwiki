@@ -66,6 +66,9 @@ def cmd_regrade(args: argparse.Namespace) -> None:
             if key not in verdicts:
                 verdicts[key] = judge_fn(case, result.answer)
             checks['judge_correct'] = verdicts[key]
+        elif 'judge_correct' in trial['checks'] and case.expect_answer and result.answer:
+            # Without --judge the stored verdict stays: the answer it was given for has not changed.
+            checks['judge_correct'] = trial['checks']['judge_correct']
         trial['checks'] = checks
     if config:
         run['meta']['judge_model'] = config.model

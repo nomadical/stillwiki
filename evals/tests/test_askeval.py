@@ -4,8 +4,8 @@ import math
 import pytest
 
 from askeval.cases import Case, corpus_sql, load_cases, load_corpus
-from askeval.graders import contains, grade
-from askeval.judge import LABELLED_PATH, PROMPT, JudgeConfig, judge, opening_word, parse_verdict, source_text
+from askeval.graders import contains, grade, opening_word
+from askeval.judge import LABELLED_PATH, PROMPT, JudgeConfig, judge, parse_verdict, source_text
 from askeval.report import compare, summarise
 from askeval.runner import run_cases
 from askeval.stats import (
@@ -309,6 +309,15 @@ def test_opening_word(text, expected):
     assert opening_word(text) == expected
 
 
+def test_text_matching_fails_the_right_words_after_the_wrong_yes_or_no():
+    case = next(c for c in CASES if c.id == 'a17')
+    wrong = 'No, volunteers do not get free membership. After 6 shifts your membership is free.'
+    assert grade(case, result(wrong, case.expected_sources))['facts_correct'] is False
+    assert grade(case, result('After 6 shifts your membership is free.', case.expected_sources))['facts_correct'] is True
+    # A bare 6 is not enough: it has to be six shifts.
+    assert grade(case, result('Yes, after 6 months.', case.expected_sources))['facts_correct'] is False
+
+
 def test_an_answer_that_opens_with_the_opposite_word_fails_without_asking_the_model():
     nowhere = JudgeConfig(url='http://127.0.0.1:9', model='none', timeout_s=1)
     assert judge(nowhere, 'Can I extend a loan?', 'Yes, once, for another 7 days.', 'NO. You can renew a loan once.', '') is False
@@ -345,3 +354,25 @@ def test_judged_score_counts_a_refusal_as_wrong():
     }
     # With no judge in the run, the metric is absent, not zero.
     assert 'judge_correct' not in summarise(run_cases([answered, refused], Half()))['metrics']
+
+
+def test_regrade_without_a_judge_keeps_the_stored_verdicts(tmp_path, capsys):
+    from argparse import Namespace
+
+    from askeval.__main__ import cmd_regrade
+    from askeval.cases import CASES_PATH
+
+    case = next(c for c in CASES if c.id == 'a17')
+    wrong = 'No, volunteers do not get free membership. After 6 shifts your membership is free.'
+    run = run_cases([case], type('T', (), {'ask': lambda self, question, token=None: result(wrong, case.expected_sources)})(), judge=lambda c, a: False)
+    # An older text check passed this answer; a plain regrade must correct that and leave the judge alone.
+    run['trials'][0]['checks']['facts_correct'] = True
+    path = tmp_path / 'run.json'
+    path.write_text(json.dumps(run), encoding='utf-8')
+
+    cmd_regrade(Namespace(cases=str(CASES_PATH), run=str(path), out=None, judge=False))
+    capsys.readouterr()
+
+    checks = json.loads(path.read_text(encoding='utf-8'))['trials'][0]['checks']
+    assert checks['facts_correct'] is False
+    assert checks['judge_correct'] is False
