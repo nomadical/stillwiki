@@ -10,7 +10,7 @@ from .cases import Case
 from .graders import grade
 from .target import Target
 
-Judge = Callable[[str, str, str], 'bool | None']
+Judge = Callable[[Case, str], 'bool | None']
 
 
 def run_cases(
@@ -33,7 +33,7 @@ def run_cases(
             result = target.ask(case.question, tokens.get(case.identity))
             checks = grade(case, result)
             if judge and case.expect_answer and case.reference and result.answer:
-                checks['judge_correct'] = judge(case.question, case.reference, result.answer)
+                checks['judge_correct'] = judge(case, result.answer)
             trial = {'case_id': case.id, 'kind': case.kind, 'trial': n, **asdict(result), 'checks': checks}
             trial['sources'] = list(result.sources)
             trials.append(trial)

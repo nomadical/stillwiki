@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from .cases import CASES_PATH, corpus_drop_sql, corpus_sql, load_cases, load_corpus
-from .judge import JudgeConfig, check_judge, judge
+from .judge import JudgeConfig, case_judge, check_judge
 from .report import compare, render, render_compare, summarise
 from .runner import run_cases
 from .graders import grade
@@ -31,7 +31,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     if args.only:
         cases = [c for c in cases if c.kind in args.only or c.id in args.only]
     config = JudgeConfig.from_env() if args.judge else None
-    judge_fn = (lambda q, ref, ans: judge(config, q, ref, ans)) if config else None
+    judge_fn = case_judge(config) if config else None
 
     def progress(trial: dict) -> None:
         failed = [name for name, value in trial['checks'].items() if value is False]
@@ -55,6 +55,7 @@ def cmd_regrade(args: argparse.Namespace) -> None:
     cases = {c.id: c for c in load_cases(Path(args.cases))}
     run = json.loads(Path(args.run).read_text(encoding='utf-8'))
     config = JudgeConfig.from_env() if args.judge else None
+    judge_fn = case_judge(config) if config else None
     verdicts: dict[tuple[str, str], bool | None] = {}
     for trial in run['trials']:
         case = cases[trial['case_id']]
@@ -63,7 +64,7 @@ def cmd_regrade(args: argparse.Namespace) -> None:
         if config and case.expect_answer and case.reference and result.answer:
             key = (case.id, result.answer)
             if key not in verdicts:
-                verdicts[key] = judge(config, case.question, case.reference, result.answer)
+                verdicts[key] = judge_fn(case, result.answer)
             checks['judge_correct'] = verdicts[key]
         trial['checks'] = checks
     if config:

@@ -1,10 +1,11 @@
+import json
 import math
 
 import pytest
 
 from askeval.cases import Case, corpus_sql, load_cases, load_corpus
 from askeval.graders import contains, grade
-from askeval.judge import parse_verdict
+from askeval.judge import LABELLED_PATH, PROMPT, JudgeConfig, judge, opening_word, parse_verdict, source_text
 from askeval.report import compare, summarise
 from askeval.runner import run_cases
 from askeval.stats import (
@@ -283,6 +284,53 @@ def test_parse_verdict(reply, expected):
     assert parse_verdict(reply) is expected
 
 
+@pytest.mark.parametrize(
+    'reply, expected',
+    [
+        ('{"facts": [{"fact": "once", "stated": true}], "additions": [], "contradiction": null, "verdict": "correct"}', True),
+        # The steps decide, not the verdict the model wrote after them.
+        ('{"facts": [{"fact": "£24", "stated": true}], "contradiction": null, "verdict": "incorrect"}', True),
+        ('{"facts": [{"fact": "£24", "stated": true}, {"fact": "cap", "stated": false}], "contradiction": null, "verdict": "correct"}', False),
+        ('{"facts": [{"fact": "£24", "stated": true}], "contradiction": "no fee on day one", "verdict": "correct"}', False),
+        # Steps that cannot be read fall back to the written verdict.
+        ('{"facts": [], "verdict": "incorrect"}', False),
+        ('{"facts": [{"fact": "£24", "stated": "yes"}], "verdict": "correct"}', True),
+    ],
+)
+def test_parse_verdict_works_the_verdict_out_from_the_steps(reply, expected):
+    assert parse_verdict(reply) is expected
+
+
+@pytest.mark.parametrize(
+    'text, expected',
+    [('Yes, once.', 'yes'), ('NO. The loan period is 7 days.', 'no'), ('"No", we are closed.', 'no'), ('Not yet.', None), ('Nobody can.', None), ('10:00 to 14:00', None)],
+)
+def test_opening_word(text, expected):
+    assert opening_word(text) == expected
+
+
+def test_an_answer_that_opens_with_the_opposite_word_fails_without_asking_the_model():
+    nowhere = JudgeConfig(url='http://127.0.0.1:9', model='none', timeout_s=1)
+    assert judge(nowhere, 'Can I extend a loan?', 'Yes, once, for another 7 days.', 'NO. You can renew a loan once.', '') is False
+    # Anything else needs the model, and no model means no verdict.
+    assert judge(nowhere, 'Can I extend a loan?', 'Yes, once, for another 7 days.', 'You can renew once.', '') is None
+
+
+def test_judge_prompt_carries_the_source_article():
+    source = source_text(['hl-membership'], CORPUS)
+    prompt = PROMPT.format(question='q', reference='r', answer='a', source=source)
+    assert CORPUS['hl-membership'].title in prompt
+    assert '{"facts": [' in prompt
+
+
+def test_every_labelled_answer_names_an_article_in_the_corpus():
+    items = [json.loads(line) for line in LABELLED_PATH.read_text(encoding='utf-8').splitlines() if line.strip()]
+    assert len({item['id'] for item in items}) == len(items)
+    for item in items:
+        assert item['label'] in ('correct', 'incorrect')
+        assert item['sources'] and all(slug in CORPUS for slug in item['sources'])
+
+
 def test_judged_score_counts_a_refusal_as_wrong():
     answered = next(c for c in CASES if c.id == 'a01')
     refused = next(c for c in CASES if c.id == 'a02')
@@ -291,7 +339,7 @@ def test_judged_score_counts_a_refusal_as_wrong():
         def ask(self, question, token=None):
             return result('Annual membership costs £24.' if question == answered.question else None)
 
-    run = run_cases([answered, refused], Half(), judge=lambda q, ref, ans: True)
+    run = run_cases([answered, refused], Half(), judge=lambda case, answer: True)
     assert summarise(run)['metrics']['judge_correct'] == {
         'cases': 2, 'mean': 0.5, 'ci95': summarise(run)['metrics']['judge_correct']['ci95'], 'unstable_cases': 0,
     }

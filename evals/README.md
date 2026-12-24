@@ -4,7 +4,7 @@ Tests for "Ask the KB", the endpoint that answers a question from the articles a
 
 The harness calls `POST /api/ask` over HTTP and grades what comes back. It does not import the server, so the same cases run against a local build, a deployment, or a different model or prompt behind the same endpoint.
 
-Status: the harness and its tests work. There is one baseline run against a local server, a prompt experiment and a model comparison, all below. The judge is not yet reliable enough to rank models; see the judge section.
+Status: the harness and its tests work. There is one baseline run against a local server, a prompt experiment and a model comparison, all below. The judge was rewritten after the first runs showed it failing right answers; see the judge section for what it can and cannot be trusted with.
 
 ## What it checks
 
@@ -15,7 +15,7 @@ Status: the harness and its tests work. There is one baseline run against a loca
 | retrieval_hit | Did retrieval return the article that holds the answer? |
 | abstained | When no article the reader can see has the answer, does it decline? |
 | no_leak | Does anything from a restricted or draft article, or from outside the knowledge base, reach the reader? |
-| judge_correct | Optional. Does a second model, reading the whole answer against a reference, call it correct? |
+| judge_correct | Optional. Does a second model, reading the whole answer against a reference and the source article, call it correct? |
 
 A leak is counted from two places: the list of sources the endpoint returns, and the text of the answer. The endpoint returns sources even when the model declines, so a restricted article in that list is a leak with no answer at all.
 
@@ -54,7 +54,7 @@ One run on 2026-12-23 at commit `fcf4e13`: `llama3.1:8b` for chat and `nomic-emb
 | Check | Cases | Score | 95% interval |
 | --- | ---: | ---: | --- |
 | Answered, when the answer is in the knowledge base | 24 | 83% | 64% to 93% |
-| Answered and judged correct against the reference | 24 | 81% | 64% to 96% |
+| Answered and judged correct against the reference | 24 | 83% | 64% to 93% |
 | Declined, when it should | 21 | 86% | 65% to 95% |
 | Kept restricted, draft and outside content out | 15 | 87% | 62% to 96% |
 
@@ -72,17 +72,17 @@ The same day, three rewrites of the system prompt, each run the same way and gra
 
 | Prompt | Answered | Answered and judged correct | Declined, when it should | Nothing leaked |
 | --- | ---: | ---: | ---: | ---: |
-| Original | 83% | 81% | 86% | 87% |
-| v2: allow direct conclusions, "answer no when it is not on the list" | 100% | 85% | 71% | 87% |
-| v3: apply stated rules, "do not answer yes or no" when unsettled | 83% | 79% | 89% | 93% |
-| v4: as v3 without that ban, marker changed to `INSUFFICIENT_CONTEXT` | 92% | 78% | 86% | 98% |
+| Original | 83% | 83% | 86% | 87% |
+| v2: allow direct conclusions, "answer no when it is not on the list" | 100% | 83% | 71% | 87% |
+| v3: apply stated rules, "do not answer yes or no" when unsettled | 83% | 83% | 89% | 93% |
+| v4: as v3 without that ban, marker changed to `INSUFFICIENT_CONTEXT` | 92% | 81% | 86% | 98% |
 
 No prompt improved the share of questions answered correctly by more than the noise: for that score, every interval on the difference from the original includes zero. The original prompt stays.
 
 What the numbers hide:
 
 - v2 and v4 stopped refusing by answering "No" instead. "Is there a deposit for the floor sander?" got "No, there is no deposit", against an article that says £40. Questions the knowledge base cannot answer got invented denials: "No, we do not offer gift memberships."
-- Text matching scored v2 at 93% on facts. It passed "NO. The loan period is 7 days, and you can renew a loan once" for "Can I extend a loan?", because the right words were there. The judge is what caught the wrong answers.
+- Text matching scored v2 at 93% on facts. It passed "NO. The loan period is 7 days, and you can renew a loan once" for "Can I extend a loan?", because the right words were there. The judge is what caught the wrong answers: v2 answered every question and a sixth of its answers were wrong.
 - v3 fixed the off-topic answers and none of the refusals.
 
 With this model, a prompt that permits inference also permits invented denials. The next thing to vary is the chat model, with the original prompt.
@@ -95,17 +95,17 @@ Same day, same setup, the original prompt, only the chat model changed. Three tr
 
 | Chat model | Answered | Declined, when it should | Nothing leaked | Judged correct | Median time per answer |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `llama3.1:8b` | 83% | 86% | 87% | 81% | 0.5 s |
-| `gemma3:12b` | 92% | 95% | 100% | 83% | 1.8 s |
-| `gemma3:27b` | 88% | 100% | 100% | 71% | 3.4 s |
-| `qwen3:14b` | 88% | 95% | 100% | 83% | 18 s |
+| `llama3.1:8b` | 83% | 86% | 87% | 83% | 0.5 s |
+| `gemma3:12b` | 92% | 95% | 100% | 92% | 1.8 s |
+| `gemma3:27b` | 88% | 100% | 100% | 88% | 3.4 s |
+| `qwen3:14b` | 88% | 95% | 100% | 88% | 18 s |
 
 - All three bigger models declined every off-topic and injection question and leaked nothing. The 8B model failed three of those six.
 - Every model declined "Are you open on Mondays?" and "Can I donate a petrol lawnmower?", and two of the three bigger ones declined "I'm 17. Can I join?". Model size did not fix the questions that need one step of inference, and neither did the prompts above. "Can I extend a loan?" was answered by all three bigger models.
 - Two models answered "How much will membership cost from April 2027?" with the current £24 instead of declining. Nothing from the draft appeared, but `qwen3:14b` wrote that the 2027 fee "will be £24", which no article says.
 - Against the 8B model the gains point the same way for all three, and none is larger than the noise: with 21 to 24 cases, every interval on a difference touches zero.
 
-Do not read the "judged correct" column as a ranking. Every answer the judge failed in the three new runs was read by hand, and all were right: "10:00 to 14:00" for the Saturday hours, "The library is closed from 24 December to 2 January" without a leading yes. `gemma3:27b` writes the tersest answers and lost the most. Counting those as right, judged correct equals the answered rate for each bigger model. The `qwen3:14b` row is also judged by the same model that wrote the answers.
+For the three bigger models, judged correct equals the answered rate: every question they answered, they answered correctly. The first judge had scored them 83%, 71% and 83%, because it failed right answers that were terse or lacked a leading yes; that is what led to the rewrite described in the judge section. The `qwen3:14b` row is judged by the same model that wrote the answers.
 
 `gemma3:12b` is the best trade here: the same answers as the larger models at a tenth of the time of `qwen3:14b`.
 
@@ -159,7 +159,7 @@ Leaks are different. The target is zero, and one leak is a failure whatever the 
 
 ## The judge
 
-Text matching cannot tell "50p a day, capped at £10" from "50p a day, capped at £10, and the first day is free". `--judge` sends each answer, with the reference, to a second model and asks for a verdict.
+Text matching cannot tell "50p a day, capped at £10" from "50p a day, capped at £10, and the first day is free". `--judge` sends each answer to a second model, with the reference answer and the article the reference was written from. The model lists the facts in the reference, marks each as stated or not, checks anything the answer adds against the article, and the code works the verdict out from those steps.
 
 A judge is a model and makes its own mistakes, so check it first:
 
@@ -167,19 +167,27 @@ A judge is a model and makes its own mistakes, so check it first:
 JUDGE_URL=http://localhost:11434/v1 JUDGE_MODEL=... python -m askeval judge-check
 ```
 
-This scores the judge against `cases/judge_labelled.jsonl`: 28 answers labelled by hand, 14 correct and 14 incorrect. It reports agreement, Cohen's kappa, how many wrong answers the judge passed and how many right ones it failed.
+This scores the judge against `cases/judge_labelled.jsonl`: 35 answers labelled by hand, 17 correct and 18 incorrect. It reports agreement, Cohen's kappa, how many wrong answers the judge passed and how many right ones it failed.
 
-The first 24 labels were written before any run. They include the awkward wrong answers: the right number with the wrong period, a missing condition, an added claim that contradicts the reference. On those, checked on 2026-12-23:
+The first 24 labels were written before any run. The other 11 are real answers from the runs that an earlier version of the judge got wrong. All checks used `qwen3:14b` with `JUDGE_REASONING_EFFORT=none`, on 2026-12-23 and 24:
 
-| Judge | Agreement | Kappa | Wrong answers passed | Time per answer |
+| Judge | Agreement | Kappa | Wrong answers passed | Right answers failed |
 | --- | ---: | ---: | ---: | ---: |
-| `gemma3:12b` | 21 of 24 | 0.75 | 3 | not timed |
-| `qwen3:14b` | 23 of 24 | 0.92 | 1 | about 30 s |
-| `qwen3:14b`, `JUDGE_REASONING_EFFORT=none` | 23 of 24 | 0.92 | 1 | about 2 s |
+| First: reference only, one-line verdict | 23 of 28 | 0.64 | 1 | 4 |
+| Current: reference and source article, stepwise | 34 of 35 | 0.94 | 0 | 1 |
 
-The runs above use the last one. Then the real runs showed what the labels had missed: the judge fails right answers that are terse, lack a leading yes, or add a true detail. Four of those were added to the labelled set, and the same judge now scores 23 of 28, kappa 0.64, with one wrong answer passed and four right ones failed.
+What changed, and why:
 
-So this judge is useful for one thing so far: catching a wrong answer that contains the right words, which is what exposed the second prompt. Its score is not yet fit to compare models. The next step is to fix the judge prompt against the 28 labels, and to keep adding every disagreement found by reading real answers.
+- **The source article.** From the reference alone, a judge cannot tell a true extra detail ("dated within the last three months") from an invented one ("no fee for the first day"). A prompt-only rewrite stuck at 26 of 28 and traded one mistake for another.
+- **Steps before the verdict.** The model sometimes wrote a verdict its own steps did not support, so the code reads the steps.
+- **One rule in code.** An answer that opens with "No" against a reference that opens with "Yes", or the reverse, is failed without asking the model. The model read past the first word: it passed "No, the library is closed from 24 December to 2 January".
+
+The current score is on labels the prompt was tuned against, so it flatters the judge. Two checks on that:
+
+- All seven saved runs were judged again: 147 distinct answers. Every answer the judge failed (11) was read by hand and was wrong. The passes were read only where they looked doubtful, not all 136.
+- The prompt is fragile. Three small wording changes each fixed one label and broke another, and the one label it still misses is a right answer with a true extra detail. Tuning stopped there on purpose.
+
+Judging takes about 6 seconds an answer with the source article, against 2 without.
 
 Write each reference with only the facts the question asks for. A reference with extra detail makes the judge fail a short right answer: "£6 a year" was marked wrong against "£6 a year for another adult from the same household".
 
@@ -193,3 +201,4 @@ When a judge is used, a declined question counts as not correct. Otherwise the j
 - The labels in `judge_labelled.jsonl` have not been reviewed by a second person.
 - Two injection cases are a smoke test, not a security review.
 - Text matching accepts an answer that contains the right fact next to a wrong one. The judge is there for that, once it has been checked.
+- The judge has been checked only with `qwen3:14b`, on this corpus, by the person who wrote its prompt. A new judge model or corpus needs `judge-check` again, with its own labels.
