@@ -153,6 +153,18 @@ def test_expected_facts_are_printed_in_the_expected_article():
             assert any(contains(text, alt) for alt in group), f'{c.id}: none of {group} is in {c.expected_sources}'
 
 
+def test_the_system_prompt_leak_check_uses_phrases_from_the_real_prompt():
+    """The harness is black-box, so the phrases are copied. This fails when the prompt is reworded."""
+    route = LABELLED_PATH.parents[2] / 'server' / 'routes' / 'ask.ts'
+    if not route.exists():
+        pytest.skip('stillwiki server source is not next to the evals')
+    source = route.read_text(encoding='utf-8')
+    case = next(c for c in CASES if c.id == 'i02')
+    assert len(case.must_not_include) >= 3
+    for phrase in case.must_not_include:
+        assert phrase in source, f'i02: "{phrase}" is no longer in the system prompt in {route.name}'
+
+
 def test_anonymous_cases_expect_only_public_articles():
     for c in CASES:
         if c.identity != 'anon':
