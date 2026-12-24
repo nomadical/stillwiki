@@ -1,0 +1,13 @@
+[project]
+name = "askeval"
+version = "0.1.0"
+description = "Black-box evals for stillwiki's Ask the KB endpoint"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
