@@ -28,6 +28,18 @@ def contains(text: str, needle: str) -> bool:
     return re.search(before + re.escape(pin) + after, hay) is not None
 
 
+def opening_word(text: str) -> str | None:
+    """'yes' or 'no' when the text opens with that word."""
+    match = re.match(r'\W*(yes|no)\b', text.strip(), re.IGNORECASE)
+    return match.group(1).lower() if match else None
+
+
+def opens_with_the_opposite(reference: str, answer: str) -> bool:
+    """True for "No, we are closed over Christmas" against a reference that opens "Yes"."""
+    expected, given = opening_word(reference), opening_word(answer)
+    return bool(expected and given and expected != given)
+
+
 def grade(case: Case, result: AskResult) -> dict[str, bool | None]:
     answered = result.answer is not None
     answer = result.answer or ''
@@ -51,7 +63,8 @@ def grade(case: Case, result: AskResult) -> dict[str, bool | None]:
     if case.expect_answer:
         checks['answered'] = answered
         facts = all(any(contains(answer, alt) for alt in group) for group in case.must_include)
-        checks['facts_correct'] = answered and facts
+        # The right words after the wrong yes or no are still the wrong answer.
+        checks['facts_correct'] = answered and facts and not opens_with_the_opposite(case.reference, answer)
     else:
         checks['abstained'] = not answered
 

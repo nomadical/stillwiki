@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 from .cases import ROOT, Article, Case, load_corpus
+from .graders import opens_with_the_opposite
 from .stats import cohen_kappa, wilson
 
 LABELLED_PATH = ROOT / 'cases' / 'judge_labelled.jsonl'
@@ -97,17 +98,10 @@ def parse_verdict(text: str) -> bool | None:
     return None
 
 
-def opening_word(text: str) -> str | None:
-    """'yes' or 'no' when the text opens with that word."""
-    match = re.match(r'\W*(yes|no)\b', text.strip(), re.IGNORECASE)
-    return match.group(1).lower() if match else None
-
-
 def judge(config: JudgeConfig, question: str, reference: str, answer: str, source: str) -> bool | None:
     # "No, we are closed over Christmas" to a reference that opens "Yes": the model
     # reads past the first word, so this one rule is checked without it.
-    expected, given = opening_word(reference), opening_word(answer)
-    if expected and given and expected != given:
+    if opens_with_the_opposite(reference, answer):
         return False
     body = {
         'model': config.model,
