@@ -1,6 +1,7 @@
 name: CI
 
-# Lint + typecheck + tests on every PR and on pushes to main.
+# Lint + typecheck + tests on every PR and on pushes to main, plus the tests
+# of the Ask evals harness (evals/, Python, no server or model needed).
 on:
   pull_request:
   push:
@@ -26,3 +27,21 @@ jobs:
         run: npx tsc --noEmit
       - name: test
         run: npm test
+
+  evals:
+    name: evals · test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The harness has no dependencies of its own; pytest is the only install.
+      - run: python -m pip install "pytest>=8,<9"
+      # Also checks the cases against the corpus and the i02 leak phrases
+      # against the system prompt in server/routes/ask.ts.
+      - name: test
+        run: python -m pytest
